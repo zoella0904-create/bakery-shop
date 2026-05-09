@@ -6,22 +6,20 @@ import { getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc
 
 // --- Firebase 初始化 ---
 let app, auth, db;
-// 🛑 修正重點：強制固定 ID，解決路徑錯誤 (Invalid collection reference)
 const appId = 'grandma-bakery-shop'; 
 
-// 您的 Firebase 設定 (已填入)
-const firebaseConfig = {
-  apiKey: "AIzaSyDdfST5zNdBYs09fZvGe9q3Pu88EbTZxoY",
-  authDomain: "meimabaking-18ebb.firebaseapp.com",
-  projectId: "meimabaking-18ebb",
-  storageBucket: "meimabaking-18ebb.firebasestorage.app",
-  messagingSenderId: "662119875498",
-  appId: "1:662119875498:web:77f0e71e1902ef7af621d3",
-  measurementId: "G-VB59NC75ZP"
-};
-
 try {
-  // 初始化 Firebase
+  // 您的 Firebase 設定
+  const firebaseConfig = {
+    apiKey: "AIzaSyDdfST5zNdBYs09fZvGe9q3Pu88EbTZxoY",
+    authDomain: "meimabaking-18ebb.firebaseapp.com",
+    projectId: "meimabaking-18ebb",
+    storageBucket: "meimabaking-18ebb.firebasestorage.app",
+    messagingSenderId: "662119875498",
+    appId: "1:662119875498:web:77f0e71e1902ef7af621d3",
+    measurementId: "G-VB59NC75ZP"
+  };
+
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getFirestore(app);
@@ -29,7 +27,7 @@ try {
   console.error("Firebase 初始化失敗:", error);
 }
 
-// 初始預設商品資料 (若資料庫沒資料時顯示)
+// 初始預設商品資料
 const INITIAL_PRODUCTS = [
   {
     name: "阿嬤手作鳳梨酥 (10入)",
@@ -106,7 +104,10 @@ const App = () => {
   const [cart, setCart] = useState([]);
   const [view, setView] = useState('shop');
   const [storeSettings, setStoreSettings] = useState({ logo: '', storeName: '黃梅阿嬤愛烘焙' });
-  const [customerInfo, setCustomerInfo] = useState({ name: '', phone: '', storeName: '', last5Digits: '' });
+  
+  // 新增 storeType: '7-11' 或 '全家'
+  const [customerInfo, setCustomerInfo] = useState({ name: '', phone: '', storeType: '7-11', storeName: '', last5Digits: '' });
+  
   const [copied, setCopied] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   
@@ -118,7 +119,6 @@ const App = () => {
   const showConfirm = (message, onConfirm) => setDialog({ isOpen: true, type: 'confirm', message, onConfirm });
   const closeDialog = () => setDialog({ ...dialog, isOpen: false });
 
-  // Auth 初始化
   useEffect(() => {
     if (!auth) {
         setIsLoadingProducts(false);
@@ -136,7 +136,6 @@ const App = () => {
     return () => unsubscribe();
   }, []);
 
-  // 監聽商品資料
   useEffect(() => {
     if (!user || !db) return;
     setIsLoadingProducts(true);
@@ -148,8 +147,6 @@ const App = () => {
          loadedProducts.sort((a, b) => (a.order || 0) - (b.order || 0));
          setProducts(loadedProducts);
       } else {
-         // 若資料庫為空，寫入預設資料
-         // 注意：為了避免重複寫入，這裡只在第一次且 sessionStorage 標記不存在時執行
          if (!sessionStorage.getItem('initData_v2')) {
             INITIAL_PRODUCTS.forEach(p => addDoc(productsRef, { ...p, createdAt: Date.now() }));
             sessionStorage.setItem('initData_v2', 'true');
@@ -165,7 +162,6 @@ const App = () => {
     return () => unsubscribe();
   }, [user]);
 
-  // 監聽訂單資料
   useEffect(() => {
     if (!user || !db) return;
     const ordersRef = collection(db, 'artifacts', appId, 'public', 'data', 'orders');
@@ -177,7 +173,6 @@ const App = () => {
     return () => unsubscribe();
   }, [user]);
 
-  // 監聽設定
   useEffect(() => {
     if (!user || !db) return;
     const settingsRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'general');
@@ -343,7 +338,6 @@ const App = () => {
   const toggleAdmin = () => { if (isAdmin) setIsAdmin(false); else { setShowLoginModal(true); setLoginError(''); setPasswordInput(''); } };
   const handleLoginSubmit = (e) => { e.preventDefault(); if (passwordInput === "zoe2003920904") { setIsAdmin(true); setShowLoginModal(false); setPasswordInput(''); setLoginError(''); } else { setLoginError('密碼錯誤，請重試'); } };
 
-  // --- Render Functions ---
   const renderHeader = () => (
     <header className="bg-orange-500 text-white p-4 sticky top-0 z-50 shadow-md">
       <div className="container mx-auto flex justify-between items-center">
@@ -388,7 +382,11 @@ const App = () => {
                   <span className="text-sm opacity-90">{new Date(order.timestamp).toLocaleDateString()}</span>
                 </div>
                 <div className="p-4">
-                  <div className="mb-3 text-sm text-gray-600"><p>訂單編號：#{order.orderId || order.id.slice(0,6)}</p><p>取貨門市：{order.customer.storeName}</p></div>
+                  <div className="mb-3 text-sm text-gray-600">
+                    <p>訂單編號：#{order.orderId || order.id.slice(0,6)}</p>
+                    {/* 顯示超商類別與門市 */}
+                    <p>取貨門市：[{order.customer.storeType || '7-11'}] {order.customer.storeName}</p>
+                  </div>
                   <div className="border-t border-b border-gray-100 py-2 my-2"><ul className="text-sm space-y-1">{order.items.map((item, idx) => (<li key={idx} className="flex justify-between"><span>{item.name} x {item.quantity}</span><span className="text-gray-500">${item.price * item.quantity}</span></li>))}</ul></div>
                   <div className="flex justify-between items-center mt-2"><span className="text-sm text-gray-500">運費: ${order.shipping || 0}</span><span className="text-lg font-bold text-orange-600">總計: ${order.total}</span></div>
                 </div>
@@ -421,7 +419,13 @@ const App = () => {
                          <div><div className="flex items-center gap-2 mb-1"><span className={`px-2 py-0.5 text-xs rounded-full font-bold ${order.status === 'new' ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>{order.status === 'new' ? '未處理' : '已完成'}</span><span className="text-sm text-gray-500">{new Date(order.timestamp).toLocaleString()}</span></div><h4 className="font-bold text-lg text-gray-800">{order.customer.name} <span className="text-sm font-normal text-gray-600">({order.customer.phone})</span></h4></div>
                          <div className="text-left md:text-right w-full md:w-auto mt-2 md:mt-0 bg-gray-50 md:bg-transparent p-2 md:p-0 rounded"><span className="block font-bold text-xl text-orange-600">${order.total}</span><span className="text-sm text-gray-500">(含運 ${order.shipping || 0})<br/>後五碼: <b className="text-gray-800">{order.customer.last5Digits}</b></span></div>
                        </div>
-                       <div className="bg-orange-50/50 rounded p-3 mb-3 text-sm"><div className="mb-2 text-gray-700"><Store size={14} className="inline mr-1" /> 門市：{order.customer.storeName}</div><ul className="list-disc list-inside text-gray-600 space-y-1">{order.items.map((item, idx) => <li key={idx}>{item.name} x {item.quantity}</li>)}</ul></div>
+                       <div className="bg-orange-50/50 rounded p-3 mb-3 text-sm">
+                         <div className="mb-2 text-gray-700">
+                           <Store size={14} className="inline mr-1" /> 
+                           {/* 顯示超商類別與門市 */}
+                           門市：[{order.customer.storeType || '7-11'}] {order.customer.storeName}
+                         </div>
+                         <ul className="list-disc list-inside text-gray-600 space-y-1">{order.items.map((item, idx) => <li key={idx}>{item.name} x {item.quantity}</li>)}</ul></div>
                        <div className="flex gap-2 justify-end"><button onClick={() => handleDeleteOrder(order.id)} className="text-xs px-3 py-1.5 text-red-500 border border-red-200 rounded hover:bg-red-50">刪除訂單</button><button onClick={() => handleToggleOrderStatus(order.id, order.status)} className={`text-xs px-4 py-1.5 rounded text-white font-medium ${order.status === 'new' ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-400 hover:bg-gray-500'}`}>{order.status === 'new' ? '標記為已出貨' : '標記為未處理'}</button></div>
                      </div>
                  ))}
@@ -544,7 +548,27 @@ const App = () => {
         <form onSubmit={handleCheckoutSubmit} className="space-y-4">
           <div><label className="block text-sm font-medium text-gray-700 mb-1">真實姓名 <span className="text-red-500">*</span></label><input required type="text" className="w-full p-2 border rounded focus:ring-2 focus:ring-orange-500 outline-none" value={customerInfo.name} onChange={e => setCustomerInfo({...customerInfo, name: e.target.value})} placeholder="請輸入您的全名" /></div>
           <div><label className="block text-sm font-medium text-gray-700 mb-1">聯絡電話 <span className="text-red-500">*</span></label><input required type="tel" className="w-full p-2 border rounded focus:ring-2 focus:ring-orange-500 outline-none" value={customerInfo.phone} onChange={e => setCustomerInfo({...customerInfo, phone: e.target.value})} placeholder="09xx-xxx-xxx" /></div>
-          <div><label className="block text-sm font-medium text-gray-700 mb-1">7-11 門市 (店名/店號) <span className="text-red-500">*</span></label><input required type="text" className="w-full p-2 border rounded focus:ring-2 focus:ring-orange-500 outline-none" value={customerInfo.storeName} onChange={e => setCustomerInfo({...customerInfo, storeName: e.target.value})} placeholder="例如：鑫台北門市 / 123456" /><a href="https://emap.pcsc.com.tw/" target="_blank" rel="noreferrer" className="text-xs text-blue-500 underline mt-1 block">點此查詢 7-11 門市資料</a></div>
+          
+          {/* 新增：超商選擇按鈕 */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">超商取貨門市 <span className="text-red-500">*</span></label>
+            <div className="flex gap-4 mb-2 mt-1">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="storeType" value="7-11" checked={customerInfo.storeType === '7-11'} onChange={e => setCustomerInfo({...customerInfo, storeType: e.target.value})} className="w-4 h-4 text-orange-500 focus:ring-orange-500" />
+                <span className="text-gray-700 font-medium">7-11</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="storeType" value="全家" checked={customerInfo.storeType === '全家'} onChange={e => setCustomerInfo({...customerInfo, storeType: e.target.value})} className="w-4 h-4 text-orange-500 focus:ring-orange-500" />
+                <span className="text-gray-700 font-medium">全家</span>
+              </label>
+            </div>
+            {/* 動態變更 Placeholder 與查詢連結 */}
+            <input required type="text" className="w-full p-2 border rounded focus:ring-2 focus:ring-orange-500 outline-none" value={customerInfo.storeName} onChange={e => setCustomerInfo({...customerInfo, storeName: e.target.value})} placeholder={`請填寫${customerInfo.storeType}門市名稱 / 店號`} />
+            <a href={customerInfo.storeType === '7-11' ? "https://emap.pcsc.com.tw/" : "https://fmec.famiport.com.tw/FP_Entrance/QueryShop"} target="_blank" rel="noreferrer" className="text-xs text-blue-500 underline mt-1 block">
+              點此查詢 {customerInfo.storeType} 門市資料
+            </a>
+          </div>
+
           <div className="pt-4 border-t"><label className="block text-sm font-bold text-orange-800 mb-1">您的匯款帳號後五碼 <span className="text-red-500">*</span></label><input required type="text" maxLength={5} className="w-full p-3 border-2 border-orange-300 rounded focus:ring-2 focus:ring-orange-500 outline-none bg-orange-50 text-lg tracking-widest text-center" value={customerInfo.last5Digits} onChange={e => setCustomerInfo({...customerInfo, last5Digits: e.target.value})} placeholder="12345" /><p className="text-xs text-gray-500 mt-1 text-center">請務必填寫，以利阿嬤對帳出貨喔！</p></div>
           <button type="submit" disabled={isSubmitting} className={`w-full mt-6 bg-orange-600 text-white py-3 rounded-xl font-bold text-lg shadow-lg flex justify-center items-center gap-2 transition ${isSubmitting ? 'opacity-50 cursor-not-allowed' : 'hover:bg-orange-700'}`}>{isSubmitting ? '處理中...' : '確認送出訂單'}</button>
         </form>
@@ -557,8 +581,15 @@ const App = () => {
       <div className="bg-green-100 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6"><Check size={40} className="text-green-600" /></div>
       <h2 className="text-3xl font-bold text-gray-800 mb-2">訂單已成功送出！</h2>
       <p className="text-gray-600 mb-8">系統已收到您的資料，黃梅阿嬤會盡快對帳並製作。</p>
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-left mb-6"><h4 className="font-bold text-blue-800 mb-2">訂單摘要</h4><p className="text-sm text-gray-700">收件人：{customerInfo.name}</p><p className="text-sm text-gray-700">匯款後五碼：{customerInfo.last5Digits}</p><p className="text-sm text-gray-700 mt-2 text-blue-600 text-center text-xs">(詳細內容已儲存至雲端)</p></div>
-      <button onClick={() => { setCustomerInfo({ name: '', phone: '', storeName: '', last5Digits: '' }); setView('shop'); }} className="text-orange-500 font-bold hover:text-orange-700 underline">回到首頁繼續逛逛</button>
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-left mb-6">
+        <h4 className="font-bold text-blue-800 mb-2">訂單摘要</h4>
+        <p className="text-sm text-gray-700">收件人：{customerInfo.name}</p>
+        {/* 成功頁面也顯示超商店型 */}
+        <p className="text-sm text-gray-700">取貨門市：[{customerInfo.storeType}] {customerInfo.storeName}</p>
+        <p className="text-sm text-gray-700">匯款後五碼：{customerInfo.last5Digits}</p>
+        <p className="text-sm text-gray-700 mt-2 text-blue-600 text-center text-xs">(詳細內容已儲存至雲端)</p>
+      </div>
+      <button onClick={() => { setCustomerInfo({ name: '', phone: '', storeType: '7-11', storeName: '', last5Digits: '' }); setView('shop'); }} className="text-orange-500 font-bold hover:text-orange-700 underline">回到首頁繼續逛逛</button>
     </div>
   );
 
